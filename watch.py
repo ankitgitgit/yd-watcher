@@ -8,7 +8,7 @@ page no longer says "No Upcoming Slots".
 Environment variables:
   YD_EMAIL, YD_PASSWORD   your YourDOST login
   NTFY_TOPIC              your private ntfy topic name (keep it secret)
-  YD_LOGIN_URL            optional, defaults to https://yourdost.com/login
+  YD_LOGIN_URL            optional, defaults to https://yourdost.com/onboarding
   STATE_FILE              optional, defaults to state.json next to this file
 
 Usage:
@@ -27,7 +27,7 @@ from playwright.sync_api import sync_playwright
 
 BASE = "https://yourdost.com"
 DASHBOARD = BASE + "/userDashboard/home"
-LOGIN_URL = os.environ.get("YD_LOGIN_URL", BASE + "/login")
+LOGIN_URL = os.environ.get("YD_LOGIN_URL", BASE + "/onboarding")
 STATE_FILE = os.environ.get(
     "STATE_FILE", os.path.join(os.path.dirname(os.path.abspath(__file__)), "state.json")
 )
@@ -61,22 +61,23 @@ def save_state(state):
 
 
 def login(page):
+    # YourDOST login is two steps on one page: enter email, press Continue,
+    # then the password box appears and you press Continue again.
     page.goto(LOGIN_URL, wait_until="domcontentloaded")
-    page.fill(
-        "input[type=email], input[name*=email i], input[name*=user i]",
-        os.environ["YD_EMAIL"],
-    )
+    page.get_by_placeholder("Email, Phone or Username").fill(os.environ["YD_EMAIL"])
+    page.get_by_role("button", name="Continue").click()
+    page.wait_for_selector("input[type=password]", timeout=30000)
     page.fill("input[type=password]", os.environ["YD_PASSWORD"])
-    page.click("button[type=submit], input[type=submit]")
+    page.get_by_role("button", name="Continue").click()
     page.wait_for_load_state("networkidle")
-    if "login" in page.url.lower():
-        raise RuntimeError("login did not succeed (check credentials or login form)")
 
 
 def check_reschedule_pages(page):
     """Return a list of (url, body_text, has_slots) for each upcoming session."""
     page.goto(DASHBOARD, wait_until="domcontentloaded")
     page.wait_for_load_state("networkidle")
+    if "onboarding" in page.url.lower() or "login" in page.url.lower():
+        raise RuntimeError("not logged in: login failed (check credentials)")
     buttons = page.get_by_role("button", name=re.compile("RESCHEDULE", re.I))
     results = []
     for i in range(buttons.count()):

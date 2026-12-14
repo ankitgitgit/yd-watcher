@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "*/15 * * * *"
   workflow_dispatch:
+    inputs:
+      test:
+        description: "Send a test notification instead of checking"
+        type: boolean
+        default: false
 
 jobs:
   watch:
@@ -32,4 +37,4 @@ jobs:
           NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
           YD_EMAIL: ${{ secrets.YD_EMAIL }}
           YD_PASSWORD: ${{ secrets.YD_PASSWORD }}
-        run: python watch.py
+        run: python watch.py ${{ inputs.test && '--test' || '' }}

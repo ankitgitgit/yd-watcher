@@ -1,5 +1,4 @@
 name: yourdost-watch
-
 on:
   schedule:
     - cron: "*/15 * * * *"

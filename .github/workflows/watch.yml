@@ -1,4 +1,4 @@
-name: yourdost-watch
+name: yd-watch
 on:
   schedule:
     - cron: "*/15 * * * *"

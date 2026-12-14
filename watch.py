@@ -21,6 +21,8 @@ import json
 import os
 import re
 import sys
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 import requests
 from playwright.sync_api import sync_playwright
@@ -58,6 +60,20 @@ def load_state():
 def save_state(state):
     with open(STATE_FILE, "w") as f:
         json.dump(state, f)
+
+
+def today_ist():
+    return datetime.now(ZoneInfo("Asia/Kolkata")).date().isoformat()
+
+
+def send_daily_heartbeat(state, message):
+    """One low-priority ping per IST day, so silence means the watcher is dead."""
+    if state.get("last_heartbeat_date") == today_ist():
+        return False
+    notify("YD watcher is running", message, priority="default")
+    state["last_heartbeat_date"] = today_ist()
+    print("Daily heartbeat sent.")
+    return True
 
 
 def login(page):
@@ -111,6 +127,11 @@ def run_check():
     open_results = [r for r in results if r[2]]
     if not open_results:
         state.pop("last_fingerprint", None)
+        send_daily_heartbeat(
+            state,
+            "No open slots. Checked %d session(s). "
+            "This once-a-day message means the watcher is alive." % len(results),
+        )
         save_state(state)
         print("No slots open. Checked %d session(s)." % len(results))
         return
@@ -118,6 +139,12 @@ def run_check():
     url, body, _ = open_results[0]
     fingerprint = hashlib.sha256(body.encode("utf-8")).hexdigest()
     if fingerprint == state.get("last_fingerprint"):
+        send_daily_heartbeat(
+            state,
+            "A slot is still showing as open (you were already alerted). "
+            "This once-a-day message means the watcher is alive.",
+        )
+        save_state(state)
         print("Slots still showing as open, already notified. Not sending again.")
         return
 
@@ -128,6 +155,7 @@ def run_check():
         click=url,
     )
     state["last_fingerprint"] = fingerprint
+    state["last_heartbeat_date"] = today_ist()
     save_state(state)
     print("Notification sent.")
 
